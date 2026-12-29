@@ -131,6 +131,18 @@ do {
     check(d < 900, "P3 and BT.2020 primaries agree (max difference \(d) / 65535)")
 }
 
+do {
+    let sky = SIMD3(0.9, 1.3, 2.0)
+    let m = [[0.627404, 0.329283, 0.043313], [0.069097, 0.919540, 0.011362], [0.016391, 0.088013, 0.895595]]
+    let r = m.map { ($0[0] * sky.x + $0[1] * sky.y + $0[2] * sky.z) * 0.203 }
+    let y = 0.2627 * r[0] + 0.678 * r[1] + 0.0593 * r[2]
+    let px = r.map { UInt16(hlg($0 * pow(y, -1 / 6.0)) * 65535) } + [65535]
+    let p = Pixels(w: 128, h: 128, v: Array(repeating: px, count: 128 * 128).flatMap { $0 })
+    let out = read16(try HLGConverter.convert(writeHLG(p, "sky.hif")).cgImage16()!)[64, 64]
+    let ratio = pow((Double(out.x) / 65535 + 0.055) / 1.055, 2.4) / pow((Double(out.z) / 65535 + 0.055) / 1.055, 2.4)
+    check(abs(ratio - 0.45) < 0.03, "bright colors keep their saturation (red/blue \(ratio), expected 0.45)")
+}
+
 for (n, path) in CommandLine.arguments.dropFirst().enumerated() {
     for boost in [1.0, 4.0] {
         let (img, _) = load(URL(fileURLWithPath: path))
