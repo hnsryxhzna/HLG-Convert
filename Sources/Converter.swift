@@ -154,8 +154,8 @@ private struct Shoulder {
 
 enum HLGConverter {
     private static let displayScale: Float = 1000 / 203
-    private static let knee: Float = 0.4
-    private static let localLimit: Float = 0.5
+    private static let knee: Float = 0.25
+    private static let localLimit: Float = 1.5
     private static let gamutThreshold: Float = 0.8
 
     static func convert(_ url: URL) throws -> ConvertedImage {
@@ -305,13 +305,15 @@ enum HLGConverter {
                 }
             }
             let average = Float(stats.reduce(0) { $0 + $1.logSum } / Double(sw * sh))
-            let lift = min(max((log2f(0.16) - average) * 0.5, 0), 0.5)
+            let lift = min(max((log2f(0.16) - average) * 0.5, 0), 0.3)
             let exposure = exp2f(lift)
             let peak = max(1, stats.map(\.peak).max()! * exposure)
-            let shoulder = Shoulder(knee: knee, peak: peak)
+            let ranked = stride(from: 0, to: small.count, by: 5).map { small[$0] }.sorted()
+            let typicalPeak = min(peak, max(1, exp2f(ranked[(ranked.count - 1) * 995 / 1000] + lift)))
+            let shoulder = Shoulder(knee: knee, peak: typicalPeak)
 
             for i in small.indices { small[i] += lift }
-            let (ca, cb) = guidedCoefficients(small, sw, sh, radius: 24, epsilon: 0.1)
+            let (ca, cb) = guidedCoefficients(small, sw, sh, radius: 40, epsilon: 0.4)
 
             @inline(__always) func mapped(_ x: Int, _ y: Int) -> (rgb: SIMD3<Float>, peak: Float) {
                 var (c, m) = inGamut(y * width + x)
@@ -335,7 +337,7 @@ enum HLGConverter {
                 let out = global * exp2f(localLimit * tanhf(ratio / localLimit))
 
                 let gain = out / m
-                let fade = 0.35 * max(0, 1 - global / m)
+                let fade = 0.3 * max(0, 0.4 - global / m)
                 c *= gain
                 return (c + (out - c) * fade, out)
             }
