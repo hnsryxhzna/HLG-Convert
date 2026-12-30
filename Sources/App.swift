@@ -73,90 +73,112 @@ struct ContentView: View {
     @ObservedObject var model: Model
 
     var body: some View {
-        VStack(spacing: 0) {
-            ZStack {
-                Color(nsColor: .underPageBackgroundColor)
-                if let preview = model.preview {
-                    Image(decorative: preview, scale: 1)
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
-                        .padding(12)
-                        .accessibilityLabel("Converted image preview")
-                } else if !model.isBusy {
-                    VStack(spacing: 12) {
-                        Image(systemName: "photo.badge.arrow.down")
-                            .font(.system(size: 52, weight: .light))
-                            .foregroundStyle(.secondary)
-                        Text("Drop an HLG image here").font(.title2)
-                        Text("HIF, HEIC or HEIF with a Rec. ITU-R BT.2100 HLG profile")
-                            .foregroundStyle(.secondary)
-                        Button("Choose Image…") { model.open() }
-                            .controlSize(.large)
-                            .padding(.top, 4)
-                    }
-                    .padding()
-                }
-                if model.isBusy {
-                    ProgressView(model.result == nil ? "Converting…" : "Saving…")
-                        .padding(20)
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
-                }
-                if model.isDropTarget {
-                    RoundedRectangle(cornerRadius: 10)
-                        .strokeBorder(Color.accentColor, lineWidth: 3)
-                        .padding(6)
-                }
+        ZStack {
+            if let preview = model.preview {
+                Image(decorative: preview, scale: 1)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .shadow(color: .black.opacity(0.35), radius: 18, y: 6)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 12)
+                    .accessibilityLabel("Converted image preview")
+            } else if !model.isBusy {
+                welcome
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .dropDestination(for: URL.self) { urls, _ in
-                guard !model.isBusy else { return false }
-                guard urls.count == 1, urls[0].isFileURL else {
-                    model.error = "Please drop one image at a time."
-                    return false
-                }
-                model.load(urls[0])
-                return true
-            } isTargeted: { model.isDropTarget = $0 }
-
-            Divider()
-            HStack(spacing: 12) {
-                status
-                Spacer()
-                Picker("Format:", selection: $model.format) {
-                    ForEach(OutputFormat.allCases) { Text($0.rawValue).tag($0) }
-                }
-                .fixedSize()
-                Button("Save…") { model.save() }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(model.result == nil || model.isBusy)
+            if model.isBusy {
+                ProgressView(model.result == nil ? "Converting…" : "Saving…")
+                    .padding(24)
+                    .glassEffect(.regular, in: .rect(cornerRadius: 24))
             }
-            .padding(12)
-            .background(.bar)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if model.result != nil { controls }
+        }
+        .overlay {
+            if model.isDropTarget {
+                RoundedRectangle(cornerRadius: 16)
+                    .strokeBorder(Color.accentColor, lineWidth: 3)
+                    .padding(8)
+            }
+        }
+        .contentShape(Rectangle())
+        .dropDestination(for: URL.self) { urls, _ in
+            guard !model.isBusy else { return false }
+            guard urls.count == 1, urls[0].isFileURL else {
+                model.error = "Please drop one image at a time."
+                return false
+            }
+            model.load(urls[0])
+            return true
+        } isTargeted: { model.isDropTarget = $0 }
         .frame(minWidth: 680, minHeight: 460)
+        .navigationTitle(model.sourceURL?.lastPathComponent ?? "HLG Convert")
+        .navigationSubtitle(model.result.map { "\(String($0.width)) × \(String($0.height))" } ?? "")
         .toolbar {
             Button { model.open() } label: { Label("Open", systemImage: "folder") }
                 .help("Open an HLG image")
                 .disabled(model.isBusy)
         }
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        .animation(.smooth, value: model.isBusy)
+        .animation(.smooth, value: model.savedURL)
         .alert("Something went wrong", isPresented: Binding(
             get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
             Button("OK") {}
         } message: { Text(model.error ?? "") }
     }
 
-    @ViewBuilder private var status: some View {
-        if let saved = model.savedURL {
-            Label("Saved \(saved.lastPathComponent)", systemImage: "checkmark.circle.fill")
-                .lineLimit(1).truncationMode(.middle)
-            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([saved]) }
-                .buttonStyle(.link)
-        } else if let url = model.sourceURL {
-            Text(url.lastPathComponent).lineLimit(1).truncationMode(.middle)
-            if let r = model.result {
-                Text(verbatim: "\(r.width) × \(r.height)").foregroundStyle(.secondary)
-            }
+    private var welcome: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "photo.badge.arrow.down")
+                .font(.system(size: 52, weight: .light))
+                .foregroundStyle(.secondary)
+            Text("Drop an HLG image here").font(.title2)
+            Text("HIF, HEIC or HEIF with a Rec. ITU-R BT.2100 HLG profile")
+                .foregroundStyle(.secondary)
+            Button("Choose Image…") { model.open() }
+                .buttonStyle(.glassProminent)
+                .controlSize(.extraLarge)
+                .padding(.top, 8)
         }
+        .padding(40)
+        .glassEffect(.regular, in: .rect(cornerRadius: 32))
+        .padding()
+    }
+
+    private var controls: some View {
+        GlassEffectContainer(spacing: 10) {
+            HStack(spacing: 10) {
+                if let saved = model.savedURL {
+                    Button { NSWorkspace.shared.activateFileViewerSelecting([saved]) } label: {
+                        Label("Show in Finder", systemImage: "checkmark.circle.fill")
+                    }
+                    .buttonStyle(.glass)
+                    .help("Saved as \(saved.lastPathComponent)")
+                }
+                Menu {
+                    Picker("Format", selection: $model.format) {
+                        ForEach(OutputFormat.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+                } label: {
+                    Text(model.format.rawValue)
+                }
+                .menuStyle(.button)
+                .buttonStyle(.glass)
+                .fixedSize()
+                .accessibilityLabel("Format")
+                Button { model.save() } label: { Label("Save…", systemImage: "square.and.arrow.down") }
+                    .buttonStyle(.glassProminent)
+            }
+            .controlSize(.extraLarge)
+            .disabled(model.isBusy)
+        }
+        .padding(.top, 4)
+        .padding(.bottom, 18)
     }
 }
 
